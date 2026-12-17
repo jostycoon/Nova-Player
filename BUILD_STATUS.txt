@@ -1,0 +1,6 @@
+NOVA Player 1.0.0 build status
+
+Source and workflow have been uploaded to the GitHub repository.
+The workflow is triggered by pushes to main/master and can also be started manually.
+No successful GitHub Actions build has been verified yet. Check the Actions tab for the latest run.
+A green run and a downloaded APK artifact are required before the APK can be called built and tested.
