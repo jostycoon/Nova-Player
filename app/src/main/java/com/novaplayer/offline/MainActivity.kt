@@ -24,7 +24,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
 
@@ -38,6 +37,17 @@ class MainActivity : ComponentActivity() {
     private var allVideos: List<VideoItem> = emptyList()
     private var visibleVideos: List<VideoItem> = emptyList()
     private var activeFilter = FILTER_ALL
+
+    private val requestVideoPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        if (results.values.any { it }) {
+            loadVideos()
+        } else {
+            if (::countText.isInitialized) {
+                countText.text = "Izin pustaka video belum diberikan. Gunakan tombol Pilih video untuk membuka file lokal."
+            }
+            Toast.makeText(this, "Akses daftar video ditolak", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private val chooseVideo = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -88,7 +98,7 @@ class MainActivity : ComponentActivity() {
             setHintTextColor(Color.rgb(125, 132, 151))
             setTextColor(Color.WHITE)
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             setPadding(dp(14), 0, dp(14), 0)
             background = roundedBackground(Color.rgb(25, 29, 41), 14)
         }
@@ -135,22 +145,22 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 34) {
             val hasFull = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
             val hasSelected = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
-            if (hasFull || hasSelected) loadVideos()
-            else ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED), REQUEST_VIDEO_PERMISSION)
+            if (hasFull || hasSelected) {
+                loadVideos()
+            } else {
+                requestVideoPermissions.launch(
+                    arrayOf(
+                        Manifest.permission.READ_MEDIA_VIDEO,
+                        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+                    )
+                )
+            }
         } else {
             val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
-            if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) loadVideos()
-            else ActivityCompat.requestPermissions(this, arrayOf(permission), REQUEST_VIDEO_PERMISSION)
-        }
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_VIDEO_PERMISSION) {
-            if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) loadVideos()
-            else {
-                countText.text = "Izin pustaka video belum diberikan. Gunakan tombol Pilih video untuk membuka file secara manual."
-                Toast.makeText(this, "Akses seluruh daftar video ditolak", Toast.LENGTH_SHORT).show()
+            if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) {
+                loadVideos()
+            } else {
+                requestVideoPermissions.launch(arrayOf(permission))
             }
         }
     }
