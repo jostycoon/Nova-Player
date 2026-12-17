@@ -1,0 +1,8 @@
+NOVA Player 1.0.0
+
+Native Android source project: Kotlin + AndroidX Media3.
+Minimum Android: 7.0 / API 24.
+Compile SDK: 35.
+Network permission: INTERNET is not declared in AndroidManifest.xml.
+Features: local media library, document picker, search, favorites, history, Media3 playback, speed control, resize modes, audio/subtitle tracks, local subtitle picker, Picture-in-Picture.
+APK: not yet verified by a successful GitHub Actions run.
