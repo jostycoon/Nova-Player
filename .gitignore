@@ -1,0 +1,30 @@
+# Android / Gradle build outputs
+.gradle/
+**/build/
+local.properties
+
+# IDE metadata
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+keystore.properties
+secrets.properties
+credentials.json
+
+# Generated build outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+captures/
+.externalNativeBuild/
+.cxx/
+*.log
