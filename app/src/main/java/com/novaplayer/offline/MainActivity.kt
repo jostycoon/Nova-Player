@@ -335,18 +335,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showVideoDetails(video: VideoItem) {
+        val addedDate = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(video.dateAdded * 1000L))
+        val details = "Durasi: ${formatDuration(video.durationMs)}\nUkuran: ${formatFileSize(video.sizeBytes)}\nFolder: ${video.folder}\nDitambahkan: $addedDate"
         NovaActionSheet.show(
             this,
             video.title,
-            "Informasi file lokal",
+            details,
             listOf(
-                NovaActionSheet.Action("Durasi", formatDuration(video.durationMs), onClick = {}),
-                NovaActionSheet.Action("Ukuran file", formatFileSize(video.sizeBytes), onClick = {}),
-                NovaActionSheet.Action("Folder", video.folder, onClick = {}),
-                NovaActionSheet.Action("Terakhir ditambahkan", java.text.DateFormat.getDateTimeInstance().format(java.util.Date(video.dateAdded * 1000L)), onClick = {}),
-                NovaActionSheet.Action("Putar video", "Buka pemutar NOVA Player", onClick = {
+                NovaActionSheet.Action("Putar video", "Buka pemutar NOVA Player") {
                     openPlayer(listOf(video), 0)
-                })
+                },
+                NovaActionSheet.Action(
+                    if (historyStore.favorites().contains(video.uri.toString())) "Hapus dari favorit" else "Tambahkan ke favorit",
+                    "Simpan video ini di daftar favorit"
+                ) {
+                    historyStore.toggleFavorite(video.uri)
+                    refreshList()
+                }
             )
         )
     }
