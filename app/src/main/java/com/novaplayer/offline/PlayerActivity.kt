@@ -1,13 +1,15 @@
 package com.novaplayer.offline
 
-import android.app.AlertDialog
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
+import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Rational
 import android.view.Gravity
 import android.view.View
@@ -35,12 +37,27 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var toolbar: LinearLayout
     private lateinit var playerView: PlayerView
     private lateinit var titleText: TextView
+    private lateinit var repeatButton: Button
+    private lateinit var timerButton: Button
     private var player: ExoPlayer? = null
     private var mediaUris: ArrayList<String> = arrayListOf()
     private var mediaTitles: ArrayList<String> = arrayListOf()
     private var startIndex: Int = 0
     private var pickingSubtitle = false
+    private var lastResumePromptUri: String? = null
+    private var sleepTimerRunnable: Runnable? = null
+    private var sleepTimerMinutes: Int = 0
+    private var equalizer: Equalizer? = null
     private lateinit var historyStore: HistoryStore
+
+    private val progressHandler = Handler(Looper.getMainLooper())
+    private val sleepHandler = Handler(Looper.getMainLooper())
+    private val saveProgressRunnable = object : Runnable {
+        override fun run() {
+            savePlaybackProgress()
+            if (player != null) progressHandler.postDelayed(this, 5_000L)
+        }
+    }
 
     private val chooseSubtitle = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) attachExternalSubtitle(uri) else pickingSubtitle = false
@@ -66,10 +83,11 @@ class PlayerActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
         }
+
         toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setPadding(dp(11), dp(7), dp(11), dp(7))
             setBackgroundColor(Color.rgb(13, 15, 23))
         }
         toolbar.addView(makeButton("‹") { finish() }, LinearLayout.LayoutParams(dp(42), dp(42)))
@@ -80,26 +98,37 @@ class PlayerActivity : ComponentActivity() {
             ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
             setTextColor(Color.WHITE)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setPadding(dp(8), 0, dp(6), 0)
+            setPadding(dp(10), 0, dp(8), 0)
         }
         toolbar.addView(titleText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        toolbar.addView(makeButton("Subs") { showTrackPicker(C.TRACK_TYPE_TEXT) })
-        toolbar.addView(makeButton("File") {
-            pickingSubtitle = true
-            chooseSubtitle.launch(arrayOf("text/*", "application/*"))
-        })
-        toolbar.addView(makeButton("Audio") { showTrackPicker(C.TRACK_TYPE_AUDIO) })
-        toolbar.addView(makeButton("Speed") { showSpeedPicker() })
-        toolbar.addView(makeButton("Fit") { showResizePicker() })
+        toolbar.addView(makeButton("⋯") { showMoreSheet() }, LinearLayout.LayoutParams(dp(46), dp(42)))
         root.addView(toolbar)
+
         playerView = PlayerView(this).apply {
             useController = true
-            controllerShowTimeoutMs = 3500
+            controllerShowTimeoutMs = 4_000
             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
             setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
             setBackgroundColor(Color.BLACK)
+            keepScreenOn = true
+            setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
+                toolbar.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+            })
         }
         root.addView(playerView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        val bottomBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            setBackgroundColor(Color.rgb(13, 15, 23))
+        }
+        bottomBar.addView(makeButton("Daftar putar") { showQueueSheet() }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
+        repeatButton = makeButton("Ulang: Mati") { cycleRepeatMode() }
+        bottomBar.addView(repeatButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
+        timerButton = makeButton("Timer") { showSleepTimerSheet() }
+        bottomBar.addView(timerButton, LinearLayout.LayoutParams(0, dp(42), 1f))
+        root.addView(bottomBar)
         setContentView(root)
     }
 
@@ -110,6 +139,7 @@ class PlayerActivity : ComponentActivity() {
             .build()
         player = exoPlayer
         playerView.player = exoPlayer
+
         val mediaItems = mediaUris.mapIndexed { index, uriString ->
             MediaItem.Builder()
                 .setUri(Uri.parse(uriString))
@@ -121,59 +151,267 @@ class PlayerActivity : ComponentActivity() {
                 )
                 .build()
         }
+
         exoPlayer.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val index = exoPlayer.currentMediaItemIndex
                 titleText.text = mediaTitles.getOrNull(index) ?: mediaItem?.mediaMetadata?.title ?: "NOVA Player"
                 mediaItem?.localConfiguration?.uri?.let { historyStore.add(it) }
+                lastResumePromptUri = null
+                updatePlaybackButtons()
             }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) maybePromptResume()
+            }
+
+            override fun onRepeatModeChanged(repeatMode: Int) {
+                updatePlaybackButtons()
+            }
+
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                updatePlaybackButtons()
+            }
+
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 Toast.makeText(this@PlayerActivity, "Video tidak dapat diputar: ${error.errorCodeName}", Toast.LENGTH_LONG).show()
             }
         })
+
         exoPlayer.setMediaItems(mediaItems, startIndex, 0L)
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
-        mediaUris.getOrNull(startIndex)?.let { historyStore.add(Uri.parse(it)) }
+        mediaUris.getOrNull(startIndex)?.let {
+            historyStore.add(Uri.parse(it))
+            lastResumePromptUri = null
+        }
+        updatePlaybackButtons()
+        progressHandler.removeCallbacks(saveProgressRunnable)
+        progressHandler.postDelayed(saveProgressRunnable, 5_000L)
+    }
 
-        val gestureDetector = android.view.GestureDetector(this,
-            object : android.view.GestureDetector.SimpleOnGestureListener() {
-                override fun onDoubleTap(event: android.view.MotionEvent): Boolean {
-                    val current = player ?: return false
-                    if (event.x < playerView.width / 2f) {
-                        current.seekBack()
-                        Toast.makeText(this@PlayerActivity, "Mundur 10 detik", Toast.LENGTH_SHORT).show()
-                    } else {
-                        current.seekForward()
-                        Toast.makeText(this@PlayerActivity, "Maju 10 detik", Toast.LENGTH_SHORT).show()
-                    }
-                    return true
+    private fun maybePromptResume() {
+        val current = player ?: return
+        val uri = mediaUris.getOrNull(current.currentMediaItemIndex)?.let(Uri::parse) ?: return
+        val key = uri.toString()
+        if (lastResumePromptUri == key) return
+        lastResumePromptUri = key
+        val bookmark = historyStore.playbackBookmark(uri) ?: return
+        val duration = current.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: bookmark.durationMs
+        if (duration > 0L && duration - bookmark.positionMs < 15_000L) return
+        NovaActionSheet.show(
+            this,
+            "Lanjutkan menonton?",
+            "Terakhir berhenti di ${formatDuration(bookmark.positionMs)}.",
+            listOf(
+                NovaActionSheet.Action("Lanjutkan video", "Mulai dari posisi terakhir", selected = true) {
+                    current.seekTo(bookmark.positionMs)
+                    current.playWhenReady = true
+                },
+                NovaActionSheet.Action("Mulai dari awal", "Putar video dari detik pertama") {
+                    historyStore.clearPlaybackPosition(uri)
+                    current.seekTo(0L)
+                    current.playWhenReady = true
                 }
-            })
-        playerView.setOnTouchListener { _, event ->
-            gestureDetector.onTouchEvent(event)
-            false
+            )
+        )
+    }
+
+    private fun savePlaybackProgress() {
+        val current = player ?: return
+        val index = current.currentMediaItemIndex
+        val rawUri = mediaUris.getOrNull(index) ?: return
+        val duration = current.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+        historyStore.savePlaybackPosition(Uri.parse(rawUri), current.currentPosition, duration)
+    }
+
+    private fun showMoreSheet() {
+        val current = player ?: return
+        val speed = current.playbackParameters.speed
+        val repeatLabel = when (current.repeatMode) {
+            Player.REPEAT_MODE_ONE -> "Satu video"
+            Player.REPEAT_MODE_ALL -> "Semua video"
+            else -> "Mati"
+        }
+        val actions = listOf(
+            NovaActionSheet.Action("Subtitle video", "Pilih subtitle yang tersedia di dalam video") { showTrackPicker(C.TRACK_TYPE_TEXT) },
+            NovaActionSheet.Action("Tambahkan subtitle lokal", "Buka file SRT, VTT, atau TTML dari perangkat") {
+                pickingSubtitle = true
+                chooseSubtitle.launch(arrayOf("text/*", "application/*"))
+            },
+            NovaActionSheet.Action("Trek audio", "Ganti bahasa audio jika tersedia") { showTrackPicker(C.TRACK_TYPE_AUDIO) },
+            NovaActionSheet.Action("Kecepatan pemutaran", "Sekarang ${"%.2f".format(speed)}×") { showSpeedSheet() },
+            NovaActionSheet.Action("Ukuran video", "Fit, Zoom, atau Fill") { showResizeSheet() },
+            NovaActionSheet.Action("Mode pengulangan", "Sekarang: $repeatLabel") { showRepeatSheet() },
+            NovaActionSheet.Action(if (current.shuffleModeEnabled) "Matikan acak" else "Acak daftar putar", if (current.shuffleModeEnabled) "Urutan acak sedang aktif" else "Putar video dalam urutan acak", selected = current.shuffleModeEnabled) {
+                current.shuffleModeEnabled = !current.shuffleModeEnabled
+                updatePlaybackButtons()
+            },
+            NovaActionSheet.Action("Pengatur waktu", if (sleepTimerMinutes > 0) "Berhenti dalam $sleepTimerMinutes menit" else "Matikan pemutaran otomatis setelah waktu tertentu") { showSleepTimerSheet() },
+            NovaActionSheet.Action("Equalizer", "Pilih preset suara jika perangkat mendukung") { showEqualizerSheet() },
+            NovaActionSheet.Action("Daftar putar", "Lihat video berikutnya") { showQueueSheet() },
+            NovaActionSheet.Action("Informasi video", "Judul, posisi, dan durasi pemutaran") { showCurrentVideoInfo() }
+        )
+        NovaActionSheet.show(this, "Pengaturan pemutar", "Semua pengaturan berlaku secara lokal.", actions)
+    }
+
+    private fun showSpeedSheet() {
+        val current = player ?: return
+        val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+        NovaActionSheet.show(this, "Kecepatan pemutaran", "Pilih kecepatan yang nyaman.", speeds.map { speed ->
+            val label = if (speed == 1.0f) "Normal · 1.0×" else "${speed}×"
+            NovaActionSheet.Action(label, selected = current.playbackParameters.speed == speed) {
+                current.playbackParameters = PlaybackParameters(speed)
+            }
+        })
+    }
+
+    private fun showResizeSheet() {
+        val modes = listOf(
+            Triple("Sesuai layar", "Seluruh gambar terlihat", AspectRatioFrameLayout.RESIZE_MODE_FIT),
+            Triple("Zoom", "Memenuhi layar, sebagian tepi mungkin terpotong", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
+            Triple("Rentangkan", "Mengisi layar, rasio gambar bisa berubah", AspectRatioFrameLayout.RESIZE_MODE_FILL)
+        )
+        NovaActionSheet.show(this, "Ukuran tampilan", "Pilih cara video memenuhi layar.", modes.map { (label, detail, mode) ->
+            NovaActionSheet.Action(label, detail, selected = playerView.resizeMode == mode) {
+                playerView.resizeMode = mode
+            }
+        })
+    }
+
+    private fun showRepeatSheet() {
+        val current = player ?: return
+        val options = listOf(
+            Triple("Mati", "Daftar berhenti setelah video terakhir", Player.REPEAT_MODE_OFF),
+            Triple("Ulang satu video", "Video saat ini diputar berulang", Player.REPEAT_MODE_ONE),
+            Triple("Ulang semua", "Daftar diputar kembali dari awal", Player.REPEAT_MODE_ALL)
+        )
+        NovaActionSheet.show(this, "Mode pengulangan", "Pilih cara daftar video diulang.", options.map { (label, detail, mode) ->
+            NovaActionSheet.Action(label, detail, selected = current.repeatMode == mode) {
+                current.repeatMode = mode
+                updatePlaybackButtons()
+            }
+        })
+    }
+
+    private fun cycleRepeatMode() {
+        val current = player ?: return
+        current.repeatMode = when (current.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ONE
+            Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_ALL
+            else -> Player.REPEAT_MODE_OFF
+        }
+        updatePlaybackButtons()
+    }
+
+    private fun updatePlaybackButtons() {
+        if (::repeatButton.isInitialized) {
+            repeatButton.text = "Ulang: " + when (player?.repeatMode) {
+                Player.REPEAT_MODE_ONE -> "1"
+                Player.REPEAT_MODE_ALL -> "Semua"
+                else -> "Mati"
+            }
+        }
+        if (::timerButton.isInitialized) {
+            timerButton.text = if (sleepTimerMinutes > 0) "${sleepTimerMinutes} mnt" else "Timer"
         }
     }
 
-    private fun showSpeedPicker() {
-        val speeds = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
-        val labels = speeds.map { if (it == 1f) "Normal (1.0×)" else "${it}×" }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Kecepatan pemutaran")
-            .setItems(labels) { _, which -> player?.playbackParameters = PlaybackParameters(speeds[which]) }
-            .show()
+    private fun showSleepTimerSheet() {
+        val options = listOf(0, 15, 30, 45, 60, 90)
+        NovaActionSheet.show(this, "Pengatur waktu", "Pemutar akan berhenti otomatis setelah waktu yang dipilih.", options.map { minutes ->
+            val label = if (minutes == 0) "Matikan timer" else "$minutes menit"
+            NovaActionSheet.Action(label, selected = sleepTimerMinutes == minutes) {
+                setSleepTimer(minutes)
+            }
+        })
     }
 
-    private fun showResizePicker() {
-        val labels = arrayOf("Sesuai layar", "Zoom / potong tepi", "Rentangkan")
-        val modes = intArrayOf(
-            AspectRatioFrameLayout.RESIZE_MODE_FIT,
-            AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
-            AspectRatioFrameLayout.RESIZE_MODE_FILL
+    private fun setSleepTimer(minutes: Int) {
+        sleepTimerRunnable?.let { sleepHandler.removeCallbacks(it) }
+        sleepTimerRunnable = null
+        sleepTimerMinutes = minutes
+        if (minutes > 0) {
+            val task = Runnable {
+                player?.pause()
+                sleepTimerMinutes = 0
+                sleepTimerRunnable = null
+                updatePlaybackButtons()
+                Toast.makeText(this, "Timer selesai. Video dijeda.", Toast.LENGTH_LONG).show()
+            }
+            sleepTimerRunnable = task
+            sleepHandler.postDelayed(task, minutes * 60_000L)
+        }
+        updatePlaybackButtons()
+        Toast.makeText(this, if (minutes == 0) "Timer dimatikan" else "Timer $minutes menit diaktifkan", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showQueueSheet() {
+        val current = player ?: return
+        val items = mediaTitles.mapIndexed { index, title ->
+            NovaActionSheet.Action(
+                title = title,
+                subtitle = if (index == current.currentMediaItemIndex) "Sedang diputar" else "Video ${index + 1}",
+                selected = index == current.currentMediaItemIndex
+            ) {
+                current.seekTo(index, 0L)
+                current.playWhenReady = true
+            }
+        }
+        NovaActionSheet.show(this, "Daftar putar", "${mediaUris.size} video dalam antrean.", items)
+    }
+
+    private fun showCurrentVideoInfo() {
+        val current = player ?: return
+        val index = current.currentMediaItemIndex.coerceIn(0, (mediaTitles.size - 1).coerceAtLeast(0))
+        val title = mediaTitles.getOrNull(index) ?: "Video"
+        val position = current.currentPosition
+        val duration = current.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+        val uri = mediaUris.getOrNull(index).orEmpty()
+        NovaActionSheet.show(
+            this,
+            title,
+            "Informasi pemutaran",
+            listOf(
+                NovaActionSheet.Action("Posisi saat ini", formatDuration(position), onClick = {}),
+                NovaActionSheet.Action("Durasi video", if (duration > 0L) formatDuration(duration) else "Tidak tersedia", onClick = {}),
+                NovaActionSheet.Action("Sumber", uri.substringBefore("?").take(120), onClick = {})
+            )
         )
-        AlertDialog.Builder(this).setTitle("Ukuran video")
-            .setItems(labels) { _, which -> playerView.resizeMode = modes[which] }
-            .show()
+    }
+
+    private fun showEqualizerSheet() {
+        val current = player ?: return
+        try {
+            val sessionId = current.audioSessionId
+            if (sessionId == C.AUDIO_SESSION_ID_UNSET || sessionId == 0) {
+                Toast.makeText(this, "Equalizer belum tersedia. Mulai putar video terlebih dahulu.", Toast.LENGTH_LONG).show()
+                return
+            }
+            val effect = equalizer ?: Equalizer(0, sessionId).also {
+                equalizer = it
+                it.enabled = true
+            }
+            val actions = mutableListOf(
+                NovaActionSheet.Action("Matikan equalizer", "Nonaktifkan efek suara", selected = !effect.enabled) {
+                    effect.enabled = false
+                }
+            )
+            for (index in 0 until effect.numberOfPresets.toInt()) {
+                val presetName = try { effect.getPresetName(index.toShort()).toString() } catch (_: Exception) { "Preset ${index + 1}" }
+                actions.add(NovaActionSheet.Action(presetName, selected = effect.enabled && effect.currentPreset.toInt() == index) {
+                    effect.enabled = true
+                    effect.usePreset(index.toShort())
+                })
+            }
+            if (actions.size == 1) {
+                Toast.makeText(this, "Preset equalizer tidak tersedia di perangkat ini.", Toast.LENGTH_LONG).show()
+            } else {
+                NovaActionSheet.show(this, "Equalizer", "Preset bawaan perangkat. Ketersediaan tergantung HP.", actions)
+            }
+        } catch (_: Exception) {
+            Toast.makeText(this, "Equalizer tidak didukung oleh perangkat ini.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showTrackPicker(trackType: Int) {
@@ -181,7 +419,9 @@ class PlayerActivity : ComponentActivity() {
         val groups = current.currentTracks.groups.filter { it.type == trackType }
         val options = mutableListOf<TrackOption>()
         options.add(TrackOption("Otomatis", null, null))
-        if (trackType == C.TRACK_TYPE_TEXT) options.add(TrackOption("Matikan subtitle", null, null, disable = true))
+        if (trackType == C.TRACK_TYPE_TEXT) {
+            options.add(TrackOption("Matikan subtitle", null, null, disable = true))
+        }
         groups.forEachIndexed { groupIndex, group ->
             for (trackIndex in 0 until group.length) {
                 if (!group.isTrackSupported(trackIndex)) continue
@@ -189,13 +429,21 @@ class PlayerActivity : ComponentActivity() {
                 val language = format.language?.takeIf { it.isNotBlank() && it != "und" }
                 val label = format.label?.takeIf { it.isNotBlank() } ?: language ?: format.sampleMimeType ?: "Trek ${trackIndex + 1}"
                 val selected = group.isTrackSelected(trackIndex)
-                options.add(TrackOption("$label${if (selected) "  ✓" else ""}", groupIndex, trackIndex))
+                options.add(TrackOption("$label${if (selected) " · Aktif" else ""}", groupIndex, trackIndex))
             }
         }
+        if (options.size == 1 && groups.isEmpty()) {
+            NovaActionSheet.show(
+                this,
+                if (trackType == C.TRACK_TYPE_AUDIO) "Trek audio" else "Subtitle",
+                "Tidak ada pilihan tambahan di video ini.",
+                listOf(NovaActionSheet.Action("Mengerti", onClick = {}))
+            )
+            return
+        }
         val title = if (trackType == C.TRACK_TYPE_AUDIO) "Pilih trek audio" else "Pilih subtitle"
-        AlertDialog.Builder(this).setTitle(title)
-            .setItems(options.map { it.label }.toTypedArray()) { _, which ->
-                val option = options[which]
+        NovaActionSheet.show(this, title, "Pilihan bergantung pada trek yang tersedia di video.", options.map { option ->
+            NovaActionSheet.Action(option.label, selected = option.label.contains("Aktif")) {
                 val builder = current.trackSelectionParameters.buildUpon()
                 builder.clearOverridesOfType(trackType)
                 builder.setTrackTypeDisabled(trackType, option.disable)
@@ -205,7 +453,7 @@ class PlayerActivity : ComponentActivity() {
                 }
                 current.trackSelectionParameters = builder.build()
             }
-            .show()
+        })
     }
 
     private fun attachExternalSubtitle(uri: Uri) {
@@ -214,15 +462,18 @@ class PlayerActivity : ComponentActivity() {
         try {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (_: SecurityException) { }
+        val path = uri.lastPathSegment.orEmpty()
+        val contentType = contentResolver.getType(uri).orEmpty()
         val mime = when {
-            contentResolver.getType(uri)?.contains("vtt", ignoreCase = true) == true -> MimeTypes.TEXT_VTT
-            contentResolver.getType(uri)?.contains("ttml", ignoreCase = true) == true -> MimeTypes.APPLICATION_TTML
-            uri.lastPathSegment?.endsWith(".vtt", true) == true -> MimeTypes.TEXT_VTT
-            uri.lastPathSegment?.endsWith(".ttml", true) == true -> MimeTypes.APPLICATION_TTML
+            contentType.contains("vtt", ignoreCase = true) || path.endsWith(".vtt", true) -> MimeTypes.TEXT_VTT
+            contentType.contains("ttml", ignoreCase = true) || path.endsWith(".ttml", true) -> MimeTypes.APPLICATION_TTML
             else -> MimeTypes.APPLICATION_SUBRIP
         }
         val subtitle = MediaItem.SubtitleConfiguration.Builder(uri)
-            .setMimeType(mime).setLanguage("und").setLabel("Subtitle lokal").build()
+            .setMimeType(mime)
+            .setLanguage("und")
+            .setLabel("Subtitle lokal")
+            .build()
         val index = current.currentMediaItemIndex.coerceAtLeast(0)
         val position = current.currentPosition
         val wasPlaying = current.playWhenReady
@@ -241,8 +492,7 @@ class PlayerActivity : ComponentActivity() {
         val current = player ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && current.isPlaying) {
             try {
-                val params = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
-                enterPictureInPictureMode(params)
+                enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
             } catch (_: IllegalStateException) { }
         }
     }
@@ -250,10 +500,13 @@ class PlayerActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         toolbar.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        if (::repeatButton.isInitialized) repeatButton.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        if (::timerButton.isInitialized) timerButton.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         playerView.useController = !isInPictureInPictureMode
     }
 
     override fun onStop() {
+        savePlaybackProgress()
         super.onStop()
         if (!pickingSubtitle && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !isInPictureInPictureMode)) releasePlayer()
     }
@@ -264,6 +517,12 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun releasePlayer() {
+        progressHandler.removeCallbacks(saveProgressRunnable)
+        sleepTimerRunnable?.let { sleepHandler.removeCallbacks(it) }
+        sleepTimerRunnable = null
+        savePlaybackProgress()
+        try { equalizer?.release() } catch (_: Exception) { }
+        equalizer = null
         if (::playerView.isInitialized) playerView.player = null
         player?.release()
         player = null
@@ -271,17 +530,14 @@ class PlayerActivity : ComponentActivity() {
 
     private fun makeButton(label: String, action: () -> Unit): Button = Button(this).apply {
         text = label
-        textSize = 10f
+        textSize = 11f
         isAllCaps = false
         setTextColor(Color.WHITE)
         background = android.graphics.drawable.GradientDrawable().apply {
             setColor(Color.rgb(43, 35, 68))
-            cornerRadius = dp(10).toFloat()
+            cornerRadius = dp(12).toFloat()
         }
-        setPadding(dp(5), 0, dp(5), 0)
-        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40))
-        params.marginStart = dp(4)
-        layoutParams = params
+        setPadding(dp(7), 0, dp(7), 0)
         setOnClickListener { action() }
     }
 
