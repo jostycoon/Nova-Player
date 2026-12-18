@@ -134,8 +134,8 @@ internal object NovaActionSheet {
             }
         }
         scroll.addView(list)
-        outer.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            weight = 0f
+        val scrollHeight = dp(context, (64 * actions.size).coerceAtLeast(1).coerceAtMost(440))
+        outer.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, scrollHeight).apply {
             topMargin = dp(context, 4)
         })
 
