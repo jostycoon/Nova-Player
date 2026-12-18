@@ -6,6 +6,9 @@ NOVA Player is a native Android video player focused on local playback and a sim
 
 - iOS-inspired rounded bottom action sheets for player menus and confirmations.
 - Video thumbnails in the local library.
+- Dedicated Albums tab groups videos by their actual device folder, with folder cover thumbnails and item counts.
+- Open an album to see or play only the videos in that folder; long-press for album details or play-all.
+- Folders with identical display names remain separate when their MediaStore bucket IDs/paths differ.
 - Sort library by newest, oldest, name A–Z, or longest duration.
 - Clear empty-state guidance and searchable video list.
 - Long-press a video for file details and quick actions.
