@@ -116,7 +116,7 @@ class PlayerActivity : ComponentActivity() {
             setBackgroundColor(Color.BLACK)
             keepScreenOn = true
             setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
-                toolbar.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+                setPlaybackChromeVisibility(visibility == View.VISIBLE)
             })
         }
         root.addView(playerView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -140,12 +140,26 @@ class PlayerActivity : ComponentActivity() {
         setContentView(root)
     }
 
+    /**
+     * Keeps the app toolbar and bottom actions in sync with Media3's playback controls.
+     * A tap on the empty player surface toggles the Media3 controller, which calls the listener above.
+     */
+    private fun setPlaybackChromeVisibility(controllerVisible: Boolean) {
+        val shouldShow = controllerVisible && !isInPictureInPictureMode
+        toolbar.visibility = if (shouldShow) View.VISIBLE else View.GONE
+        if (::bottomBar.isInitialized) {
+            bottomBar.visibility = if (shouldShow) View.VISIBLE else View.GONE
+        }
+    }
+
     private fun initializePlayer() {
         val exoPlayer = ExoPlayer.Builder(this)
             .setSeekBackIncrementMs(10_000L)
             .setSeekForwardIncrementMs(10_000L)
             .build()
         player = exoPlayer
+        // In the default repeat-off mode, pause at each video's end instead of auto-advancing.
+        exoPlayer.setPauseAtEndOfMediaItems(true)
         playerView.player = exoPlayer
 
         val mediaItems = mediaUris.mapIndexed { index, uriString ->
@@ -189,6 +203,7 @@ class PlayerActivity : ComponentActivity() {
         exoPlayer.setMediaItems(mediaItems, startIndex, 0L)
         exoPlayer.prepare()
         exoPlayer.playWhenReady = true
+        playerView.showController()
         mediaUris.getOrNull(startIndex)?.let {
             historyStore.add(Uri.parse(it))
             lastResumePromptUri = null
@@ -299,8 +314,7 @@ class PlayerActivity : ComponentActivity() {
         )
         NovaActionSheet.show(this, "Mode pengulangan", "Pilih cara daftar video diulang.", options.map { (label, detail, mode) ->
             NovaActionSheet.Action(label, detail, selected = current.repeatMode == mode) {
-                current.repeatMode = mode
-                updatePlaybackButtons()
+                setRepeatMode(mode)
             }
         })
     }
@@ -346,11 +360,19 @@ class PlayerActivity : ComponentActivity() {
 
     private fun cycleRepeatMode() {
         val current = player ?: return
-        current.repeatMode = when (current.repeatMode) {
+        val nextMode = when (current.repeatMode) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ONE
             Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_ALL
             else -> Player.REPEAT_MODE_OFF
         }
+        setRepeatMode(nextMode)
+    }
+
+    private fun setRepeatMode(mode: Int) {
+        val current = player ?: return
+        current.repeatMode = mode
+        // Explicit repeat modes override the default pause-at-end behavior.
+        current.setPauseAtEndOfMediaItems(mode == Player.REPEAT_MODE_OFF)
         updatePlaybackButtons()
     }
 
@@ -546,9 +568,13 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        toolbar.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
-        if (::bottomBar.isInitialized) bottomBar.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         playerView.useController = !isInPictureInPictureMode
+        if (isInPictureInPictureMode) {
+            setPlaybackChromeVisibility(false)
+        } else {
+            playerView.showController()
+            setPlaybackChromeVisibility(true)
+        }
     }
 
     override fun onStop() {
