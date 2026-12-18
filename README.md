@@ -17,7 +17,10 @@ NOVA Player is a native Android video player focused on local playback and a sim
 - Repeat off / one / all, shuffle queue, and sleep timer.
 - Device-supported audio equalizer presets.
 - Simplified player toolbar with a single More menu.
-- Player can follow portrait or landscape device rotation.
+- At playback start the player follows Android's user/system orientation policy.
+- A dedicated rotate button switches portrait ↔ landscape; More menu restores system rotation behavior.
+- Video sizing is user-selectable: Fit (preserve aspect ratio), Crop/Zoom (fill display while cropping edges), and Stretch (may distort aspect ratio).
+- The video view requests a fresh layout when the screen orientation changes.
 
 ## Existing playback features retained
 
