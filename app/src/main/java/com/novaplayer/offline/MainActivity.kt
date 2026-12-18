@@ -289,8 +289,10 @@ class MainActivity : ComponentActivity() {
                         } else folder
                         val bucketId = if (bucketIdCol >= 0) cursor.getString(bucketIdCol).orEmpty() else ""
                         val albumId = when {
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                                relativePathCol >= 0 && relativePath.isNotBlank() ->
+                                "path:$relativePath|bucket:$bucketId"
                             bucketId.isNotBlank() -> "bucket:$bucketId"
-                            relativePath.isNotBlank() -> "path:$relativePath"
                             else -> "folder:$folder"
                         }
 
