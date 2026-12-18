@@ -368,15 +368,12 @@ class PlayerActivity : ComponentActivity() {
         val position = current.currentPosition
         val duration = current.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
         val uri = mediaUris.getOrNull(index).orEmpty()
+        val details = "Posisi: ${formatDuration(position)}\nDurasi: ${if (duration > 0L) formatDuration(duration) else "Tidak tersedia"}\nSumber lokal: ${uri.substringBefore("?").take(120)}"
         NovaActionSheet.show(
             this,
             title,
-            "Informasi pemutaran",
-            listOf(
-                NovaActionSheet.Action("Posisi saat ini", formatDuration(position), onClick = {}),
-                NovaActionSheet.Action("Durasi video", if (duration > 0L) formatDuration(duration) else "Tidak tersedia", onClick = {}),
-                NovaActionSheet.Action("Sumber", uri.substringBefore("?").take(120), onClick = {})
-            )
+            details,
+            listOf(NovaActionSheet.Action("Mengerti", "Kembali ke pemutar video", onClick = {}))
         )
     }
 
