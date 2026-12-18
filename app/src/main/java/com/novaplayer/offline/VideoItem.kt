@@ -8,8 +8,21 @@ data class VideoItem(
     val durationMs: Long,
     val sizeBytes: Long,
     val dateAdded: Long,
-    val folder: String
+    val folder: String,
+    val albumId: String = folder,
+    val relativePath: String = folder
 )
+
+data class AlbumItem(
+    val id: String,
+    val name: String,
+    val relativePath: String,
+    val videos: List<VideoItem>
+) {
+    val videoCount: Int get() = videos.size
+    val totalSizeBytes: Long get() = videos.sumOf { it.sizeBytes }
+    val coverVideo: VideoItem? get() = videos.maxByOrNull { it.dateAdded }
+}
 
 internal fun formatDuration(milliseconds: Long): String {
     val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
