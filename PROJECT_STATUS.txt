@@ -11,6 +11,8 @@ Data storage: favorites, history, resume positions stored locally
 New features:
 - iOS-inspired bottom action sheets
 - Video thumbnails
+- Albums tab grouped by MediaStore folder/bucket ID with folder-path fallback
+- Album cover thumbnail, video count, folder path, open album, and play all
 - Sorting (newest, oldest, name, duration)
 - File detail sheet
 - Resume last playback position
