@@ -19,6 +19,8 @@ New features:
 - Repeat modes, shuffle, sleep timer
 - Device-supported equalizer presets
 - Queue list and simplified player toolbar
+- Player follows system orientation at launch; manual portrait/landscape toggle
+- User-selectable Fit/Crop-Zoom/Stretch video sizing
 
 Preserved:
 - Favorites, search, history, local subtitles, audio/subtitle tracks
