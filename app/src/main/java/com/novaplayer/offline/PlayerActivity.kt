@@ -3,6 +3,7 @@ package com.novaplayer.offline
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Color
 import android.media.audiofx.Equalizer
 import android.net.Uri
@@ -40,6 +41,7 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var titleText: TextView
     private lateinit var repeatButton: Button
     private lateinit var timerButton: Button
+    private lateinit var orientationButton: Button
     private var player: ExoPlayer? = null
     private var mediaUris: ArrayList<String> = arrayListOf()
     private var mediaTitles: ArrayList<String> = arrayListOf()
@@ -74,7 +76,8 @@ class PlayerActivity : ComponentActivity() {
             finish()
             return
         }
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
+        // Respect the Android user's screen-rotation setting when playback opens.
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER
         buildPlayerScreen()
         initializePlayer()
     }
@@ -124,11 +127,15 @@ class PlayerActivity : ComponentActivity() {
             setPadding(dp(10), dp(7), dp(10), dp(7))
             setBackgroundColor(Color.rgb(13, 15, 23))
         }
-        bottomBar.addView(makeButton("Daftar putar") { showQueueSheet() }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
+        bottomBar.addView(makeButton("Daftar") { showQueueSheet() }, bottomButtonParams())
+        bottomBar.addView(makeButton("Zoom") { showResizeSheet() }, bottomButtonParams())
+        orientationButton = makeButton("Lanskap ↻") { toggleScreenOrientation() }
+        bottomBar.addView(orientationButton, bottomButtonParams())
         repeatButton = makeButton("Ulang: Mati") { cycleRepeatMode() }
-        bottomBar.addView(repeatButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(5) })
+        bottomBar.addView(repeatButton, bottomButtonParams())
         timerButton = makeButton("Timer") { showSleepTimerSheet() }
-        bottomBar.addView(timerButton, LinearLayout.LayoutParams(0, dp(42), 1f))
+        bottomBar.addView(timerButton, bottomButtonParams())
+        updateOrientationButton()
         root.addView(bottomBar)
         setContentView(root)
     }
@@ -242,7 +249,9 @@ class PlayerActivity : ComponentActivity() {
             },
             NovaActionSheet.Action("Trek audio", "Ganti bahasa audio jika tersedia") { showTrackPicker(C.TRACK_TYPE_AUDIO) },
             NovaActionSheet.Action("Kecepatan pemutaran", "Sekarang ${"%.2f".format(speed)}×") { showSpeedSheet() },
-            NovaActionSheet.Action("Ukuran video", "Fit, Zoom, atau Fill") { showResizeSheet() },
+            NovaActionSheet.Action("Ukuran dan zoom video", "Sesuaikan video dengan layar") { showResizeSheet() },
+            NovaActionSheet.Action("Putar posisi layar", "Sekarang ${if (isCurrentLandscape()) "lanskap" else "potret"}; tekan untuk beralih") { toggleScreenOrientation() },
+            NovaActionSheet.Action("Ikuti pengaturan rotasi sistem", "Gunakan pengaturan Auto-rotate Android") { followSystemOrientation() },
             NovaActionSheet.Action("Mode pengulangan", "Sekarang: $repeatLabel") { showRepeatSheet() },
             NovaActionSheet.Action(if (current.shuffleModeEnabled) "Matikan acak" else "Acak daftar putar", if (current.shuffleModeEnabled) "Urutan acak sedang aktif" else "Putar video dalam urutan acak", selected = current.shuffleModeEnabled) {
                 current.shuffleModeEnabled = !current.shuffleModeEnabled
@@ -269,13 +278,14 @@ class PlayerActivity : ComponentActivity() {
 
     private fun showResizeSheet() {
         val modes = listOf(
-            Triple("Sesuai layar", "Seluruh gambar terlihat", AspectRatioFrameLayout.RESIZE_MODE_FIT),
-            Triple("Zoom", "Memenuhi layar, sebagian tepi mungkin terpotong", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
-            Triple("Rentangkan", "Mengisi layar, rasio gambar bisa berubah", AspectRatioFrameLayout.RESIZE_MODE_FILL)
+            Triple("Sesuaikan layar (Fit)", "Seluruh video terlihat. Rasio asli dipertahankan; bisa ada ruang kosong di sisi layar.", AspectRatioFrameLayout.RESIZE_MODE_FIT),
+            Triple("Perbesar memenuhi layar (Crop / Zoom)", "Video memenuhi area pemutar. Sebagian tepi dapat terpotong agar tidak gepeng.", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
+            Triple("Isi seluruh area (Stretch)", "Memenuhi area pemutar tanpa memotong, tetapi bentuk gambar bisa berubah.", AspectRatioFrameLayout.RESIZE_MODE_FILL)
         )
-        NovaActionSheet.show(this, "Ukuran tampilan", "Pilih cara video memenuhi layar.", modes.map { (label, detail, mode) ->
+        NovaActionSheet.show(this, "Ukuran dan zoom video", "Pilih sesuai bentuk layar dan kenyamananmu. Kamu dapat menggantinya kapan saja.", modes.map { (label, detail, mode) ->
             NovaActionSheet.Action(label, detail, selected = playerView.resizeMode == mode) {
                 playerView.resizeMode = mode
+                Toast.makeText(this, "$label diterapkan", Toast.LENGTH_SHORT).show()
             }
         })
     }
@@ -293,6 +303,45 @@ class PlayerActivity : ComponentActivity() {
                 updatePlaybackButtons()
             }
         })
+    }
+
+    private fun isCurrentLandscape(): Boolean =
+        resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    /**
+     * Quick manual rotation: portrait <-> landscape.
+     * The user can return to Android's system rotation policy from the More menu.
+     */
+    private fun toggleScreenOrientation() {
+        val target = if (isCurrentLandscape()) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        }
+        requestedOrientation = target
+        Toast.makeText(
+            this,
+            if (target == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) "Mode lanskap diaktifkan" else "Mode potret diaktifkan",
+            Toast.LENGTH_SHORT
+        ).show()
+        updateOrientationButton()
+    }
+
+    private fun followSystemOrientation() {
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER
+        updateOrientationButton()
+        Toast.makeText(this, "Rotasi mengikuti pengaturan sistem", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun updateOrientationButton() {
+        if (!::orientationButton.isInitialized) return
+        orientationButton.text = if (isCurrentLandscape()) "Potret ↻" else "Lanskap ↻"
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updateOrientationButton()
+        if (::playerView.isInitialized) playerView.post { playerView.requestLayout() }
     }
 
     private fun cycleRepeatMode() {
@@ -537,6 +586,12 @@ class PlayerActivity : ComponentActivity() {
         setPadding(dp(7), 0, dp(7), 0)
         setOnClickListener { action() }
     }
+
+    private fun bottomButtonParams() =
+        LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+            marginStart = dp(2)
+            marginEnd = dp(2)
+        }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
