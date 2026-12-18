@@ -35,6 +35,7 @@ import androidx.media3.ui.PlayerView
 class PlayerActivity : ComponentActivity() {
     private lateinit var root: LinearLayout
     private lateinit var toolbar: LinearLayout
+    private lateinit var bottomBar: LinearLayout
     private lateinit var playerView: PlayerView
     private lateinit var titleText: TextView
     private lateinit var repeatButton: Button
@@ -73,7 +74,7 @@ class PlayerActivity : ComponentActivity() {
             finish()
             return
         }
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
         buildPlayerScreen()
         initializePlayer()
     }
@@ -117,7 +118,7 @@ class PlayerActivity : ComponentActivity() {
         }
         root.addView(playerView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        val bottomBar = LinearLayout(this).apply {
+        bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(7), dp(10), dp(7))
@@ -497,8 +498,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         toolbar.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
-        if (::repeatButton.isInitialized) repeatButton.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
-        if (::timerButton.isInitialized) timerButton.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+        if (::bottomBar.isInitialized) bottomBar.visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
         playerView.useController = !isInPictureInPictureMode
     }
 
