@@ -3,6 +3,10 @@
 Branch: `review/ios-style-player-update`
 
 ## Added
+- Dedicated Albums tab that groups videos by their actual device folder.
+- Separate album cards with folder name, relative location, video count, and a video thumbnail cover.
+- Open an album to browse and play only its videos; long-press an album for details or play-all.
+- Folder identity uses MediaStore BUCKET_ID, with relative-path fallback, so folders sharing the same display name are kept separate.
 - iOS-inspired rounded bottom action sheets for menus and confirmations.
 - Video thumbnails in the device library.
 - Sorting by newest, oldest, name A–Z, and longest duration.
