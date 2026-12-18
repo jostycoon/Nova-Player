@@ -140,6 +140,7 @@ class MainActivity : ComponentActivity() {
         val filters = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            tag = "filter_row"
         }
         filters.addView(makeFilterButton("Video", FILTER_ALL), filterWeightParams())
         filters.addView(makeFilterButton("Album", FILTER_ALBUMS), filterWeightParams())
