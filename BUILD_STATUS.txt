@@ -1,6 +1,8 @@
-NOVA Player 1.0.0 build status
+NOVA Player 1.1.0 review candidate
 
-Source and workflow have been uploaded to the GitHub repository.
-The workflow is triggered by pushes to main/master and can also be started manually.
-No successful GitHub Actions build has been verified yet. Check the Actions tab for the latest run.
-A green run and a downloaded APK artifact are required before the APK can be called built and tested.
+Review branch: review/ios-style-player-update
+Build policy: no build has been started for this review branch. Wait for project-owner approval.
+Previous baseline: source on main passed GitHub Actions run #16 before the 1.1.0 feature branch was created.
+Candidate build: pending owner review and approval.
+After approval: fast-forward/merge this branch to main. The push to main will trigger Build NOVA Player APK.
+A build is successful only when all compilation, APK verification, and artifact upload steps pass.
