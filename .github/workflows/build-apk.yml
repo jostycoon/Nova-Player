@@ -53,6 +53,9 @@ jobs:
           test -f app/src/main/AndroidManifest.xml
           test -f app/src/main/java/com/novaplayer/offline/MainActivity.kt
           test -f app/src/main/java/com/novaplayer/offline/PlayerActivity.kt
+          test -f app/src/main/java/com/novaplayer/offline/HistoryStore.kt
+          test -f app/src/main/java/com/novaplayer/offline/NovaActionSheet.kt
+          test -f app/src/main/java/com/novaplayer/offline/VideoItem.kt
 
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace --warning-mode all :app:assembleDebug

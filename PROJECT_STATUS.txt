@@ -1,8 +1,31 @@
-NOVA Player 1.0.0
+NOVA Player 1.1.0 — REVIEW CANDIDATE
 
-Native Android source project: Kotlin + AndroidX Media3.
-Minimum Android: 7.0 / API 24.
-Compile SDK: 35.
-Network permission: INTERNET is not declared in AndroidManifest.xml.
-Features: local media library, document picker, search, favorites, history, Media3 playback, speed control, resize modes, audio/subtitle tracks, local subtitle picker, Picture-in-Picture.
-APK: not yet verified by a successful GitHub Actions run.
+Native Android source: Kotlin + AndroidX Media3
+Version candidate: 1.1.0 (versionCode 2)
+Minimum Android: 7.0 / API 24
+Compile SDK: 35
+Internet permission: android.permission.INTERNET is not declared
+Local files: MediaStore + Android Storage Access Framework
+Data storage: favorites, history, resume positions stored locally
+
+New features:
+- iOS-inspired bottom action sheets
+- Video thumbnails
+- Albums tab grouped by MediaStore folder/bucket ID with folder-path fallback
+- Album cover thumbnail, video count, folder path, open album, and play all
+- Sorting (newest, oldest, name, duration)
+- File detail sheet
+- Resume last playback position
+- Repeat modes, shuffle, sleep timer
+- Device-supported equalizer presets
+- Queue list and simplified player toolbar
+- Player follows system orientation at launch; manual portrait/landscape toggle
+- User-selectable Fit/Crop-Zoom/Stretch video sizing
+
+Preserved:
+- Favorites, search, history, local subtitles, audio/subtitle tracks
+- Speed 0.5x–2x, Fit/Zoom/Fill, double-tap seek, Picture-in-Picture
+
+Review branch: review/ios-style-player-update
+Build status: NOT BUILT. Awaiting owner review and approval.
+No APK is being claimed as generated or tested for this candidate.
