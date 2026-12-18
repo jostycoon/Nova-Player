@@ -24,7 +24,10 @@ Branch: `review/ios-style-player-update`
 - Home screen header, search field, filters, and video cards.
 - Player toolbar: replaced crowded controls with a single More menu.
 - Speed, resize, audio, and subtitle choices now use the rounded action sheet.
-- Player rotation now follows portrait and landscape orientation.
+- Player starts using the Android system/user rotation setting and preserves the orientation active when playback opens.
+- A dedicated bottom-bar rotate button toggles portrait ↔ landscape; the More menu can restore system Auto-rotate behavior.
+- Video sizing is easier to reach and offers Fit (preserve ratio), Crop/Zoom (fill with edges cropped), and Stretch (fills without cropping).
+- PlayerView recalculates layout after orientation changes so the selected video sizing mode adapts to the new screen dimensions.
 - Picture-in-Picture hides the app's extra bars to keep the video area clear.
 - Workflow preflight checks include the new source files.
 - App version candidate: 1.1.0 / versionCode 2.
