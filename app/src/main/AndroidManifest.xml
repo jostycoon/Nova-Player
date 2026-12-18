@@ -15,7 +15,7 @@
             android:name=".PlayerActivity"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
             android:exported="false"
-            android:screenOrientation="sensor"
+            android:screenOrientation="user"
             android:supportsPictureInPicture="true" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
