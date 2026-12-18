@@ -12,17 +12,20 @@ Branch: `review/ios-style-player-update`
 - Sorting by newest, oldest, name A–Z, and longest duration.
 - Resume prompt using locally saved playback positions.
 - Playback position persistence during playback.
-- Repeat modes: off, one video, and all videos.
+- Repeat modes: off, one video, and all videos. Explicit repeat-one/repeat-all selections retain their intentional automatic repeat/advance behavior; repeat-off pauses at each video end.
 - Shuffle playback queue.
 - Sleep timer that pauses playback when the countdown ends.
 - Device-supported equalizer presets.
 - Queue sheet to jump to another video.
+- Blank-surface tap toggles the Media3 playback controls; the app toolbar and bottom action bar hide and reappear with them.
+- With repeat mode off, playback pauses at the end of the current video and waits there; selecting an item from the playlist starts the chosen video.
 - Long-press video details and quick actions.
 - Helpful empty states for a new library, no results, favorites, and history.
 
 ## Updated
 - Home screen header, search field, filters, and video cards.
 - Player toolbar: replaced crowded controls with a single More menu.
+- Player chrome now follows Media3 controller visibility, including the auto-hide timeout and tap-to-toggle behavior.
 - Speed, resize, audio, and subtitle choices now use the rounded action sheet.
 - Player starts using the Android system/user rotation setting and preserves the orientation active when playback opens.
 - A dedicated bottom-bar rotate button toggles portrait ↔ landscape; the More menu can restore system Auto-rotate behavior.
@@ -65,4 +68,4 @@ Branch: `review/ios-style-player-update`
 7. Deliver the APK only after the workflow succeeds.
 
 ## Verification boundary
-The previous baseline on `main` passed GitHub Actions run #16, including APK verification and artifact upload. This 1.1.0 review branch has not been built or device-tested. No build was started for this branch, so it remains available for source inspection before approval.
+The previous 1.1.0 source revision `b8c5fe7` passed GitHub Actions run #17, including APK verification and artifact upload. The newer player-controls/end-of-video revision in this branch is source-updated but has not been built or tested on a physical device. Keep it in review until inspected and explicitly approved for a new build.
